@@ -31,6 +31,7 @@ declare(strict_types=1);
 namespace BroCode\MagentoPatches;
 
 use BroCode\MagentoPatches\Command\AddCommand;
+use BroCode\MagentoPatches\Command\BulletinsCommand;
 use BroCode\MagentoPatches\Command\QualityCommand;
 use BroCode\MagentoPatches\Command\RemoveCommand;
 use BroCode\MagentoPatches\Command\SecurityCommand;
@@ -46,6 +47,7 @@ final class CommandProvider implements CommandProviderCapability
         return [
             new StatusCommand(),
             new SecurityCommand(),
+            new BulletinsCommand(),
             new SyncCommand(),
             new QualityCommand(),
             new AddCommand(),

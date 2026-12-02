@@ -77,7 +77,7 @@ final class Context
         $this->lockFile = self::patchesLockFile();
         $settings = (array) ($composer->getPackage()->getExtra()['brocode-magento-patches'] ?? []);
         $this->downloads = new Downloads($this->root . '/' . trim((string) ($settings['downloads-dir'] ?? 'patches/downloads'), '/'));
-        $this->bulletinsFile = $this->root . '/' . trim((string) ($settings['bulletins-file'] ?? 'patches/security-bulletins.json'), '/');
+        $this->bulletinsFile = self::bulletinsFile($composer, $this->root);
         $this->process = new ProcessExecutor($io);
         $this->runner = new ComposerRunner($io, $this->root);
         $this->applier = new Applier($io, $this->runner, $this->store, $this->locator, $this->root, $this->lockFile);
@@ -101,6 +101,14 @@ final class Context
         $extra = $composer->getPackage()->getExtra();
 
         return (string) ($extra['composer-patches']['patches-file'] ?? 'patches.json');
+    }
+
+    /** extra.brocode-magento-patches.bulletins-file, default patches/security-bulletins.json — needs no Magento. */
+    public static function bulletinsFile(Composer $composer, string $root): string
+    {
+        $settings = (array) ($composer->getPackage()->getExtra()['brocode-magento-patches'] ?? []);
+
+        return $root . '/' . trim((string) ($settings['bulletins-file'] ?? 'patches/security-bulletins.json'), '/');
     }
 
     /** Same rule as composer-patches: composer.json → patches.lock.json, foo.json → foo-patches.lock.json. */

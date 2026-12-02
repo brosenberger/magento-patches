@@ -30,7 +30,7 @@ declare(strict_types=1);
 
 namespace BroCode\MagentoPatches\Source;
 
-use BroCode\MagentoPatches\Magento\MagentoInfo;
+use BroCode\MagentoPatches\Magento\InstalledMagentoInterface;
 use BroCode\MagentoPatches\Magento\MagentoVersion;
 use BroCode\MagentoPatches\Store\Label;
 use BroCode\MagentoPatches\Store\PatchesFile;
@@ -38,13 +38,14 @@ use BroCode\MagentoPatches\Store\PatchesFile;
 /**
  * Decides whether a bulletin concerns the installed Magento, based on the versions Composer
  * actually installed (magento2-base / extension-b2b and their release dates) and on the
- * [SEC] entries already in patches.json.
+ * [SEC] entries already in patches.json. Without patches.json (a declared version) nothing
+ * counts as applied.
  */
 final class SecurityAdvisor
 {
     public function __construct(
-        private readonly MagentoInfo $info,
-        private readonly PatchesFile $store,
+        private readonly InstalledMagentoInterface $info,
+        private readonly ?PatchesFile $store = null,
     ) {
     }
 
@@ -61,7 +62,7 @@ final class SecurityAdvisor
 
         $b2b = $this->info->b2bVersion();
         $b2bBound = $b2b ? $bulletin->affectedBound('Adobe Commerce B2B', $b2b->line) : null;
-        if ($b2b !== null && $b2bBound !== null && $b2b->isCoveredBy($b2bBound, $this->info->b2bPackage()?->getReleaseDate())) {
+        if ($b2b !== null && $b2bBound !== null && $b2b->isCoveredBy($b2bBound, $this->info->b2bReleaseDate())) {
             $components[] = 'b2b';
         }
         if ($components === []) {
@@ -88,8 +89,29 @@ final class SecurityAdvisor
             'bound' => $bound,
             'solution' => $solution,
             'action' => $action,
-            'applied' => $this->store->managed(Label::SECURITY, $bulletin->id) !== [] || $this->store->isCovered($bulletin->id),
+            'applied' => $this->store !== null
+                && ($this->store->managed(Label::SECURITY, $bulletin->id) !== [] || $this->store->isCovered($bulletin->id)),
             'components' => $components,
         ];
+    }
+
+    /**
+     * The newest of $bulletins whose affected list names this product and release line at all,
+     * covered or not. When it is old, Adobe no longer lists the line.
+     *
+     * @param Bulletin[] $bulletins
+     */
+    public function newestNaming(array $bulletins): ?Bulletin
+    {
+        $newest = null;
+        $line = $this->info->version()->line;
+        foreach ($bulletins as $bulletin) {
+            if ($bulletin->affectedBound($this->info->editionLabel(), $line) !== null
+                && ($newest === null || $bulletin->number() > $newest->number())) {
+                $newest = $bulletin;
+            }
+        }
+
+        return $newest;
     }
 }

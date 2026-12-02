@@ -479,11 +479,7 @@ HELP);
 
     private function catalog(Context $ctx, InputInterface $input, bool $offline): BulletinCatalog
     {
-        return new BulletinCatalog(
-            new BulletinStore($ctx->bulletinsFile),
-            $offline ? null : new BulletinRepository($ctx->composer->getLoop()->getHttpDownloader(), $ctx->composer->getLoop()),
-            $this->getIO(),
-        );
+        return $this->bulletinCatalog($ctx->composer, $ctx->bulletinsFile, $offline, $this->getIO());
     }
 
     private function check(InputInterface $input): int

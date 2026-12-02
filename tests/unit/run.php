@@ -40,9 +40,11 @@ spl_autoload_register(static function (string $class): void {
     }
 });
 
+use BroCode\MagentoPatches\Magento\DeclaredMagento;
 use BroCode\MagentoPatches\Magento\MagentoVersion as V;
 use BroCode\MagentoPatches\Patch\DiffParser;
 use BroCode\MagentoPatches\Source\BulletinParser;
+use BroCode\MagentoPatches\Source\SecurityAdvisor;
 use BroCode\MagentoPatches\Store\Label;
 
 $failed = 0;
@@ -168,6 +170,36 @@ try {
     $ok(false, 'bulletin without affected versions → error, not "not affected"');
 } catch (RuntimeException) {
     $ok(true, 'bulletin without affected versions → error, not "not affected"');
+}
+
+// --- declared version (no installed Magento) --------------------------------------------------
+$advisor = static fn (string $product, string $version, ?string $released = null, ?string $b2b = null, ?string $b2bReleased = null): SecurityAdvisor => new SecurityAdvisor(new DeclaredMagento(
+    $product,
+    V::parse($version),
+    $released !== null ? $date($released) : null,
+    $b2b !== null ? V::parse($b2b) : null,
+    $b2bReleased !== null ? $date($b2bReleased) : null,
+));
+$advice = $advisor('Adobe Commerce', '2.4.7-p10')->evaluate($b);
+$ok($advice !== null && $advice['components'] === ['core'] && (string) $advice['bound'] === '2.4.7-p10' && $advice['action'] === 'hotfix' && $advice['applied'] === false, 'declared: Commerce 2.4.7-p10 is affected by APSB26-146 ("2.4.7-p10 and earlier"), hotfix, not applied without patches.json');
+$advice = $advisor('Magento Open Source', '2.4.7-p10', '2026-05-12')->evaluate($trust);
+$ok($advice !== null && $advice['action'] === 'isolated' && (string) $advice['solution'] === '2.4.7-2026-oct', 'declared: Open Source 2.4.7-p10 → APSB26-153 isolated patch 2.4.7-2026-oct');
+$ok($advisor('Adobe Commerce', '2.4.7-p5')->evaluate($trust) === null, 'declared: Commerce 2.4.7 is not listed by APSB26-153 (bulletin names no Commerce 2.4.7)');
+$ok($advisor('Adobe Commerce', '2.4.4-p18')->evaluate($b) === null, 'declared: Commerce 2.4.4-p18 is not listed by APSB26-146 (line not named)');
+$ok($advisor('Magento Open Source', '2.4.7-p10', '2026-10-14')->evaluate($trust) === null, 'declared: released after "2.4.7-2026-sep" → not affected');
+$ok($advisor('Magento Open Source', '2.4.7-p10')->evaluate($trust) !== null, 'declared: date bound without release date → affected (fail safe)');
+$advice = $advisor('Adobe Commerce', '2.4.5', null, '1.5.2-p3', '2026-03-01')->evaluate($b);
+$ok($advice !== null && $advice['components'] === ['b2b'] && $advice['product'] === 'Adobe Commerce B2B', 'declared: B2B version + release date → affected through B2B only');
+$ok($advisor('Adobe Commerce', '2.4.5', null, '1.5.2-p3', '2026-10-01')->evaluate($b) === null, 'declared: B2B released after "1.5.2-2026-aug" → not affected');
+$ok($advisor('Adobe Commerce', '2.4.7-p11')->newestNaming([$b, $trust])?->id === 'APSB26-146', 'newest naming: bulletin that names the line counts even when the version is not covered');
+$ok($advisor('Magento Open Source', '2.4.8-p4')->newestNaming([$trust, $b])?->id === 'APSB26-153'
+    && $advisor('Magento Open Source', '2.4.8-p4')->newestNaming([$b, $trust])?->id === 'APSB26-153', 'newest naming: the newest of several bulletins naming the line, in any order');
+$ok($advisor('Adobe Commerce', '2.4.4-p18')->newestNaming([$b, $trust]) === null, 'newest naming: no bulletin names Commerce 2.4.4 → null');
+try {
+    new DeclaredMagento('Magento Commerce', V::parse('2.4.7'));
+    $ok(false, 'declared: unknown edition label is refused');
+} catch (InvalidArgumentException) {
+    $ok(true, 'declared: unknown edition label is refused');
 }
 
 // --- patches.json formatting -----------------------------------------------------------------

@@ -41,7 +41,7 @@ use RuntimeException;
  * (vendor/composer/installed.json) — i.e. what is actually installed right now,
  * not what composer.json asks for.
  */
-final class MagentoInfo
+final class MagentoInfo implements InstalledMagentoInterface
 {
     public const BASE_CE = 'magento/magento2-base';
     public const BASE_EE = 'magento/magento2-ee-base';
@@ -119,6 +119,11 @@ final class MagentoInfo
     public function b2bPackage(): ?PackageInterface
     {
         return $this->package(self::EXT_B2B) ?? $this->package(self::BASE_B2B);
+    }
+
+    public function b2bReleaseDate(): ?DateTimeInterface
+    {
+        return $this->b2bPackage()?->getReleaseDate();
     }
 
     public function b2bVersion(): ?MagentoVersion

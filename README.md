@@ -30,6 +30,7 @@ composer require brocode/magento-patches   # Composer asks once to allow the two
 | `composer patches:remove <id> …` | Removes entries by id (APSB26-153, ACSD-12345, your name); for bulletins also the stored download. |
 | `composer patches:upgrade 2.4.7-p11` | Upgrades Magento and carries patches over: what the release already contains is dropped, the rest is re-validated. |
 | `composer patches:status` | Installed version, latest `-p` of your line, a check that every entry in `patches.json` is really applied in `vendor/`, and old patch mechanisms still in `composer.json`. |
+| `composer patches:bulletins 2.4.4-p18 --edition=commerce` | Bulletins that affect a given edition + version, without that Magento installed (`--release-date`, `--b2b`, `--b2b-release-date`, `--since`, `--refresh`, `--offline`, `--format=json`). Reads and updates only the bulletin data. |
 
 Mutating commands accept `--dry-run` (validate and show the result, change nothing), `--strict`
 and `--skip-unsupported`. They reinstall the affected packages — run them in development or CI, not
@@ -128,6 +129,14 @@ versions, CVEs, download links — readable without tooling and usable offline:
   and points to `--refresh` instead of reporting "nothing missing".
 - `--offline` forbids network access even with `--refresh` / `--check-downloads`.
 - `composer patches:security --show=APSB26-146` prints one bulletin and what it means for the installed version.
+
+## Checking a version without a project
+
+`patches:bulletins` answers "which bulletins affect Adobe Commerce 2.4.4-p18?" in any Composer project
+that requires this plugin — no Magento needed, nothing but `patches/security-bulletins.json` is written.
+`--release-date=YYYY-MM-DD` decides monthly bounds like "2.4.7-2026-sep and earlier" (without it they
+count as affecting). `--format=json` prints only the result on stdout, including `newest_naming_line`,
+the newest bulletin that still names the release line. Exit code 0 when the check ran, 1 on error.
 
 ## How the installed version is determined
 

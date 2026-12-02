@@ -35,6 +35,9 @@ use BroCode\MagentoPatches\Plan\Plan;
 use BroCode\MagentoPatches\Plan\Source;
 use BroCode\MagentoPatches\Runtime\Context;
 use BroCode\MagentoPatches\Runtime\LegacySetup;
+use BroCode\MagentoPatches\Source\BulletinCatalog;
+use BroCode\MagentoPatches\Source\BulletinRepository;
+use BroCode\MagentoPatches\Source\BulletinStore;
 use BroCode\MagentoPatches\Source\IsolatedPatchFiles;
 use BroCode\MagentoPatches\Source\QualityPatches;
 use BroCode\MagentoPatches\Store\DownloadManifest;
@@ -42,6 +45,7 @@ use BroCode\MagentoPatches\Store\Label;
 use BroCode\MagentoPatches\Store\Transaction;
 use Composer\Command\BaseCommand;
 use Composer\Composer;
+use Composer\IO\IOInterface;
 use Composer\Util\Filesystem;
 use RuntimeException;
 use Symfony\Component\Console\Input\InputInterface;
@@ -187,6 +191,16 @@ abstract class AbstractPatchCommand extends BaseCommand
         } catch (Throwable) {
             return null; // QPT is optional here
         }
+    }
+
+    /** Bulletin data stored in $file; online (Adobe) unless $offline. */
+    protected function bulletinCatalog(Composer $composer, string $file, bool $offline, IOInterface $io): BulletinCatalog
+    {
+        return new BulletinCatalog(
+            new BulletinStore($file),
+            $offline ? null : new BulletinRepository($composer->getLoop()->getHttpDownloader(), $composer->getLoop()),
+            $io,
+        );
     }
 
     protected function manifest(Context $ctx): DownloadManifest
