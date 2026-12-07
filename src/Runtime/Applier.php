@@ -109,13 +109,31 @@ final class Applier
         return array_keys($affected);
     }
 
-    /** After a rollback of the files: bring vendor/ back in line with the restored patch set. */
-    public function restore(array $packages, bool $install = false): void
+    /**
+     * After a rollback of the files: bring vendor/ back in line with the restored patch set.
+     *
+     * @param string[] $packages
+     * @param array<string, string> $lockDrift package => "installed → locked" where vendor/ differs from composer.lock
+     */
+    public function restore(array $packages, array $lockDrift = []): void
     {
-        try {
-            if ($install) {
+        if ($lockDrift !== []) {
+            // Only when vendor/ differs from the restored lock: install refuses a lock that does not
+            // satisfy composer.json or the current platform, and would block the repatch below for nothing.
+            try {
                 $this->composer->run(['install']);
+            } catch (Throwable $e) {
+                $this->io->writeError(sprintf(
+                    "<error>composer.json and composer.lock are restored, but vendor/ still differs from composer.lock (%s): %s</error>\n" .
+                    '<error>Fix that, then run `composer install && composer patches-relock && composer patches-repatch`.</error>',
+                    implode(', ', array_map(static fn (string $name, string $change): string => "$name $change", array_keys($lockDrift), $lockDrift)),
+                    $e->getMessage()
+                ));
+
+                return;
             }
+        }
+        try {
             $this->composer->run(['patches-relock'], true);
             $customized = $this->customizedRootCopies($packages, []);
             $this->reinstall($packages);

@@ -215,6 +215,7 @@ composer require --dev test/coding-standard:^1.0 -n -q && composer require --dev
 before=$(sha1sum composer.json composer.lock)
 out=$(run patches:upgrade 2.4.8-p1); code=$?
 check "upgrade: partial update keeps the dev package at its lock version → fails, rolled back" '[ $code -ne 0 ] && grep -q "test/coding-standard.*lock file version" <<<"$out" && grep -q "Rolling back" <<<"$out" && [ "$before" = "$(sha1sum composer.json composer.lock)" ]'
+check "upgrade: … vendor/ restored and patched again, although composer install would refuse the raised constraint" 'grep -q "Rolled back:" <<<"$out" && ! grep -q "restoring vendor/ failed" <<<"$out" && ! run patches:status | grep -q "not applied" && composer show test/coding-standard | grep -q "versions : \* 1.0.0"'
 out=$(run patches:upgrade 2.4.8-p1 --full); code=$?
 check "upgrade --full: dev package updated together with the release, patches carried over" '[ $code -eq 0 ] && grep -q "Upgraded to 2.4.8-p1" <<<"$out" && composer show test/coding-standard | grep -q "versions : \* 2.0.0" && grep -q aria lib/web/mage/menu.js'
 popd >/dev/null

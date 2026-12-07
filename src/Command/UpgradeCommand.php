@@ -33,6 +33,7 @@ namespace BroCode\MagentoPatches\Command;
 use BroCode\MagentoPatches\Magento\MagentoVersion;
 use BroCode\MagentoPatches\Plan\Plan;
 use BroCode\MagentoPatches\Plan\Source;
+use BroCode\MagentoPatches\Runtime\Context;
 use BroCode\MagentoPatches\Source\IsolatedPatchFiles;
 use BroCode\MagentoPatches\Source\QualityPatches;
 use BroCode\MagentoPatches\Store\Label;
@@ -185,7 +186,7 @@ HELP);
             $io->writeError('<error>' . $e->getMessage() . '</error>');
             $io->writeError('Rolling back the upgrade …');
             $tx->rollback();
-            $ctx->applier->restore(array_values(array_unique($packages)), true);
+            $ctx->applier->restore(array_values(array_unique($packages)), $this->lockDrift($ctx));
 
             return 1;
         }
@@ -198,5 +199,31 @@ HELP);
         ));
 
         return 0;
+    }
+
+    /**
+     * Where vendor/ differs from the (restored) composer.lock. Empty when the failed step never
+     * changed vendor/ — e.g. the require itself could not be resolved.
+     *
+     * @return array<string, string> package => "installed → locked"
+     */
+    private function lockDrift(Context $ctx): array
+    {
+        $lock = json_decode((string) @file_get_contents($ctx->composerFiles()[1]), true);
+        $installed = json_decode((string) @file_get_contents($ctx->info->vendorDir() . '/composer/installed.json'), true);
+        if (!is_array($lock) || !is_array($installed)) {
+            return ['composer.lock/vendor/composer/installed.json' => 'unreadable'];
+        }
+        $have = array_column($installed['packages'] ?? $installed, 'version', 'name');
+        $locked = array_merge($lock['packages'] ?? [], ($installed['dev'] ?? true) ? ($lock['packages-dev'] ?? []) : []);
+        $want = array_column($locked, 'version', 'name');
+        $drift = [];
+        foreach (array_keys($want + $have) as $name) {
+            if (($have[$name] ?? null) !== ($want[$name] ?? null)) {
+                $drift[$name] = sprintf('%s → %s', $have[$name] ?? 'not installed', $want[$name] ?? 'not locked');
+            }
+        }
+
+        return $drift;
     }
 }
