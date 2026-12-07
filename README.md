@@ -208,6 +208,11 @@ are kept in sync.
   before validation; the reinstall then fails and the run rolls back.
 - To change a custom patch, `patches:remove` it and add it again; the same name counts as already
   registered.
+- APSB26-153 (October 2026) changes Magento's `FileLock` to name lock files `sha256(<name>)`. Magento
+  takes its regenerate lock in the project root, so after that patch the first `bin/magento` run after
+  a `composer install` leaves an empty file `976bc24c08055e67a58cf491401c8b2f3d48ff55b8092f1ede196bac4756a228`
+  there. It comes from Adobe's patch, not from this plugin; add it to `.gitignore`:
+  `/976bc24c08055e67a58cf491401c8b2f3d48ff55b8092f1ede196bac4756a228`.
 
 ## Tests
 
