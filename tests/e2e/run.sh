@@ -207,6 +207,18 @@ out=$(run patches:sync --check); check "ci: sync --check passes afterwards" 'gre
 out=$(run patches:status); check "ci: everything applied in the build" '! grep -q "not applied" <<<"$out"'
 popd >/dev/null
 
+# --- upgrade --full: a root dev requirement, already raised in composer.json, still locked below what the release needs ---
+FULL_DIR=$WORK/full-upgrade
+rm -rf "$FULL_DIR" && cp -a . "$FULL_DIR"
+pushd "$FULL_DIR" >/dev/null
+composer require --dev test/coding-standard:^1.0 -n -q && composer require --dev test/coding-standard:^2.0 --no-update -n -q
+before=$(sha1sum composer.json composer.lock)
+out=$(run patches:upgrade 2.4.8-p1); code=$?
+check "upgrade: partial update keeps the dev package at its lock version → fails, rolled back" '[ $code -ne 0 ] && grep -q "test/coding-standard.*lock file version" <<<"$out" && grep -q "Rolling back" <<<"$out" && [ "$before" = "$(sha1sum composer.json composer.lock)" ]'
+out=$(run patches:upgrade 2.4.8-p1 --full); code=$?
+check "upgrade --full: dev package updated together with the release, patches carried over" '[ $code -eq 0 ] && grep -q "Upgraded to 2.4.8-p1" <<<"$out" && composer show test/coding-standard | grep -q "versions : \* 2.0.0" && grep -q aria lib/web/mage/menu.js'
+popd >/dev/null
+
 # --- upgrade and deploy ------------------------------------------------------------------------
 out=$(run patches:upgrade 2.4.8-p1 "${QPT[@]}"); check "upgrade: fix contained in the release dropped, rest kept" 'grep -q "contained in the installed code now" <<<"$out" && grep -q "Upgraded to 2.4.8-p1" <<<"$out" && grep -q aria lib/web/mage/menu.js'
 rm -rf vendor && out=$(composer install -n --no-dev 2>&1); check "deploy: fresh install --no-dev applies the lock" 'grep -q aria vendor/magento/magento2-base/lib/web/mage/menu.js && [ -f vendor/magento/module-catalog/Model/Helper.php ]'

@@ -29,6 +29,7 @@ composer require brocode/magento-patches   # Composer asks once to allow the two
 | `composer patches:add <file> [--name=…] [--package=…]` | Adds your own patch the same way. |
 | `composer patches:remove <id> …` | Removes entries by id (APSB26-153, ACSD-12345, your name); for bulletins also the stored download. |
 | `composer patches:upgrade 2.4.7-p11` | Upgrades Magento and carries patches over: what the release already contains is dropped, the rest is re-validated. |
+| `composer patches:upgrade 2.4.9 --full` | Same, but requires the product with `--no-update` and then runs a full `composer update --with-all-dependencies`. Use it when the default partial update fails because a package outside the product's tree stays at its lock version: require-dev such as MFTF or phpunit you already raised in `composer.json`, or `magento/magento-coding-standard` pinning a library the release raises. It may update unrelated packages too (each within its `composer.json` constraint). |
 | `composer patches:status` | Installed version, latest `-p` of your line, a check that every entry in `patches.json` is really applied in `vendor/`, and old patch mechanisms still in `composer.json`. |
 | `composer patches:bulletins 2.4.4-p18 --edition=commerce` | Bulletins that affect a given edition + version, without that Magento installed (`--release-date`, `--b2b`, `--b2b-release-date`, `--since`, `--refresh`, `--offline`, `--format=json`). Reads and updates only the bulletin data. |
 

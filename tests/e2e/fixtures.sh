@@ -146,10 +146,16 @@ EOF
 EOF
 done
 
+# ---------- a library the release raises, and a dev tool that pins it (like magento-coding-standard and graphql-php) ----------
+pkg graphql-14 test/graphql 14.0.0 ''
+pkg graphql-15 test/graphql 15.0.0 ''
+pkg coding-standard-1 test/coding-standard 1.0.0 ', "require": { "test/graphql": "^14.0" }'
+pkg coding-standard-2 test/coding-standard 2.0.0 ', "require": { "test/graphql": "^15.0" }'
+
 # ---------- product metapackages ----------
 mkdir -p "$P/product-2.4.8" "$P/product-2.4.8-p1"
-echo '{ "name": "magento/product-community-edition", "version": "2.4.8", "type": "metapackage", "require": { "magento/magento2-base": "2.4.8", "magento/module-email": "101.2.8", "magento/module-catalog": "104.0.8" } }' > "$P/product-2.4.8/composer.json"
-echo '{ "name": "magento/product-community-edition", "version": "2.4.8-p1", "type": "metapackage", "require": { "magento/magento2-base": "2.4.8-p1", "magento/module-email": "101.2.9", "magento/module-catalog": "104.0.9" } }' > "$P/product-2.4.8-p1/composer.json"
+echo '{ "name": "magento/product-community-edition", "version": "2.4.8", "type": "metapackage", "require": { "magento/magento2-base": "2.4.8", "magento/module-email": "101.2.8", "magento/module-catalog": "104.0.8", "test/graphql": "^14.0" } }' > "$P/product-2.4.8/composer.json"
+echo '{ "name": "magento/product-community-edition", "version": "2.4.8-p1", "type": "metapackage", "require": { "magento/magento2-base": "2.4.8-p1", "magento/module-email": "101.2.9", "magento/module-catalog": "104.0.9", "test/graphql": "^15.0" } }' > "$P/product-2.4.8-p1/composer.json"
 
 # ---------- a deployer like magento/magento-composer-installer: copies every "map" entry to the root, overwriting ----------
 mkdir -p "$P/deployer/src"

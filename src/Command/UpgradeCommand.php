@@ -54,16 +54,24 @@ final class UpgradeCommand extends AbstractPatchCommand
             ->addOption('package', null, InputOption::VALUE_REQUIRED, 'Product package to require (default: the installed magento/product-*-edition)')
             ->addOption('qpt-path', null, InputOption::VALUE_REQUIRED, 'Use a checkout of github.com/magento/quality-patches instead of the installed package')
             ->addOption('allow-deprecated', null, InputOption::VALUE_NONE, 'Keep QPT patches that are deprecated for the new version')
+            ->addOption('full', null, InputOption::VALUE_NONE, 'Full composer update with the new product constraint (also resolves require-dev and other root constraints; may update unrelated packages)')
             ->addSafetyOptions(false)
             ->setHelp(<<<'HELP'
 1. takes all [SEC] and [QPT] patches out (vendor/ clean except your own patches)
 2. composer require <product>:<version> --update-with-all-dependencies
+   With --full: composer require <product>:<version> --no-update, then composer update --with-all-dependencies
 3. re-validates every [SEC] patch against the new code: already contained → dropped, still needed → kept
 4. re-resolves [QPT] ids for the new versions
 5. relock + reinstall + verify
 
 Any failure — the require, a conflict, a failing patch — restores composer.json/lock,
 patches.json/lock, the patch files and vendor/ to where they were.
+
+The default require is a partial update: packages outside the product's dependency tree stay at
+their lock versions. When one of them blocks the new release (a require-dev tool such as MFTF,
+phpunit or magento/magento-coding-standard pinning a library the release raises, or a root
+constraint you already raised in composer.json), use --full. It also updates every other package
+within its composer.json constraint, not only the Magento ones.
 HELP);
     }
 
@@ -107,7 +115,12 @@ HELP);
             }
 
             $io->write(sprintf('Upgrading to %s:%s …', $product, $target));
-            $ctx->runner->run(['require', $product . ':' . $target, '--update-with-all-dependencies']);
+            if ($input->getOption('full')) {
+                $ctx->runner->run(['require', $product . ':' . $target, '--no-update']);
+                $ctx->runner->run(['update', '--with-all-dependencies']);
+            } else {
+                $ctx->runner->run(['require', $product . ':' . $target, '--update-with-all-dependencies']);
+            }
 
             $new = $this->context($input, true);
             $io->write(sprintf('Now <info>%s</info>. Re-validating patches …', $new->info->describe()));
