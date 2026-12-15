@@ -88,6 +88,13 @@ $git = "diff --git a/vendor/a/b/Old.php b/vendor/a/b/New.php\nsimilarity index 9
 $chunks = (new DiffParser())->parse($git);
 $ok($chunks[0]->isRename() && $chunks[1]->isDeletion(), 'git rename and deletion recognised');
 $ok(str_contains($chunks[0]->withPaths('Old.php', 'New.php')->render(), "--- a/Old.php\n+++ b/New.php"), 'rendered relative to the package');
+// atDepth() = the paths composer-patches resolves with -p<depth> inside the package directory.
+$at = static fn (string $old, string $new, int $depth): array => (new DiffParser())->parse("--- {$old}\n+++ {$new}\n@@ -1 +1 @@\n-x\n+y\n")[0]->atDepth($depth)->paths();
+$ok($at('src/module-core/File.php', 'src/module-core/File.php', 0) === ['src/module-core/File.php'], 'depth 0: header path kept whole (src/ is not an a/ prefix)');
+$ok($at('/dev/null', 'src/New.php', 0) === ['src/New.php'], 'depth 0: new file keeps its whole path');
+$ok($at('setup/src/Foo.php', 'setup/src/Foo.php', 0) === ['setup/src/Foo.php'], 'depth 0: project-root path kept whole');
+$ok($at('a/src/module-core/File.php', 'b/src/module-core/File.php', 1) === ['src/module-core/File.php'], 'depth 1: a/ b/ stripped');
+$ok($at('a/vendor/x/y/Model/F.php', 'b/vendor/x/y/Model/F.php', 4) === ['Model/F.php'], 'depth 4: a/vendor/<v>/<p>/ stripped');
 try {
     (new DiffParser())->parse("diff --git a/x b/x\n--- a/x\n+++ b/x\n@@ -1,3 +1,3 @@\n a\n-b\n");
     $ok(false, 'truncated patch rejected');

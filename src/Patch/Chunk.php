@@ -33,6 +33,7 @@ namespace BroCode\MagentoPatches\Patch;
 /**
  * The part of a patch that touches exactly one file.
  * Paths are already stripped of their a/ b/ prefix; null means /dev/null.
+ * $oldRaw / $newRaw keep the ---/+++ header paths unstripped, for depth 0.
  */
 final class Chunk
 {
@@ -47,6 +48,8 @@ final class Chunk
         public readonly array $hunks,
         public readonly bool $binary = false,
         public readonly bool $copy = false,
+        public readonly ?string $oldRaw = null,
+        public readonly ?string $newRaw = null,
     ) {
     }
 
@@ -79,7 +82,14 @@ final class Chunk
     /** Paths as composer-patches sees them at this -p depth (paths here already lack the a/ b/ level). */
     public function atDepth(int $depth): self
     {
-        if ($depth <= 1) {
+        if ($depth === 0) {
+            // The parser guessed the first segment was a/ b/ (e.g. "src/"); -p0 keeps the header path whole.
+            return $this->withPaths(
+                $this->oldPath === null ? null : ($this->oldRaw ?? $this->oldPath),
+                $this->newPath === null ? null : ($this->newRaw ?? $this->newPath),
+            );
+        }
+        if ($depth === 1) {
             return $this;
         }
         $strip = static fn (?string $p): ?string => $p === null ? null : implode('/', array_slice(explode('/', $p), $depth - 1));

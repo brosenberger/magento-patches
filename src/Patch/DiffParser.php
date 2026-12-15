@@ -71,6 +71,7 @@ final class DiffParser
     {
         $n = count($lines);
         $old = $new = null;
+        $oldRaw = $newRaw = null;
         $headerOld = $headerNew = null;
         $renameFrom = $renameTo = null;
         $isNew = $isDeleted = $binary = $copy = false;
@@ -92,8 +93,10 @@ final class DiffParser
             }
             if (str_starts_with($line, '--- ')) {
                 $old = $this->path(substr($line, 4));
+                $oldRaw = $this->rawPath(substr($line, 4));
             } elseif (str_starts_with($line, '+++ ')) {
                 $new = $this->path(substr($line, 4));
+                $newRaw = $this->rawPath(substr($line, 4));
             } elseif (str_starts_with($line, 'rename from ')) {
                 $renameFrom = $this->unquote(substr($line, 12));
             } elseif (str_starts_with($line, 'rename to ')) {
@@ -142,6 +145,8 @@ final class DiffParser
             $hunks,
             $binary,
             $copy,
+            $old === false ? null : $oldRaw,
+            $new === false ? null : $newRaw,
         );
     }
 
@@ -204,8 +209,7 @@ final class DiffParser
     /** Path from a ---/+++ line, false for /dev/null. Strips the a/ b/ prefix (depth 1). */
     private function path(string $raw): string|false
     {
-        $raw = explode("\t", rtrim($raw, "\r\n"))[0];
-        $raw = $this->unquote(trim($raw));
+        $raw = $this->rawPath($raw);
         if ($raw === '/dev/null') {
             return false;
         }
@@ -215,6 +219,12 @@ final class DiffParser
         }
 
         return ltrim($raw, '/');
+    }
+
+    /** Path from a ---/+++ line as written (no prefix stripping), without the trailing timestamp. */
+    private function rawPath(string $raw): string
+    {
+        return $this->unquote(trim(explode("\t", rtrim($raw, "\r\n"))[0]));
     }
 
     private function unquote(string $path): string
