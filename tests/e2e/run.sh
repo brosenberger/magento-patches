@@ -220,6 +220,23 @@ out=$(run patches:upgrade 2.4.8-p1 --full); code=$?
 check "upgrade --full: dev package updated together with the release, patches carried over" '[ $code -eq 0 ] && grep -q "Upgraded to 2.4.8-p1" <<<"$out" && composer show test/coding-standard | grep -q "versions : \* 2.0.0" && grep -q aria lib/web/mage/menu.js'
 popd >/dev/null
 
+# --- upgrade: bulletins that build on each other, all contained in the release; a hotfix bundle without a file for it ---
+CHAIN_DIR=$WORK/chain-upgrade
+rm -rf "$CHAIN_DIR" && cp -a . "$CHAIN_DIR"
+pushd "$CHAIN_DIR" >/dev/null
+MONTHLY_PHP=vendor/magento/module-email/Model/Monthly.php
+BUNDLE_PHP=vendor/magento/module-catalog/Model/Bundle.php
+run patches:security "$IN/248-2026-08-001-CE.patch" --id=APSB26-971 >/dev/null
+run patches:security "$IN/monthly-sep.zip" --id=APSB26-972 >/dev/null
+run patches:security "$IN/248-2026-10-001-CE.patch" --id=APSB26-973 >/dev/null
+out=$(run patches:security "$IN/VULN-4004-composer-patches.zip" --id=APSB26-974); check "chain: monthly files and the compact-named hotfix file for 2.4.8 applied" 'grep -q "return 3;" $MONTHLY_PHP && grep -q "return 2;" $BUNDLE_PHP'
+out=$(run patches:security "$IN/VULN-4004-composer-patches.zip" --id=APSB26-975 --from-version=2.4.8-p1 --dry-run); check "security: compact-named files for other versions are not taken as version-less" 'grep -q "None of the patch files is for 2.4.8-p1" <<<"$out"'
+check "chain: patches.json lists the newest monthly bulletin first" '[ "$(grep -o "APSB26-97[123]" patches.json | head -1)" = APSB26-973 ]'
+out=$(run patches:upgrade 2.4.8-p1); code=$?
+check "upgrade: chained bulletins contained in the release are dropped" '[ $code -eq 0 ] && grep -q "Upgraded to 2.4.8-p1" <<<"$out" && grep -q "return 3;" $MONTHLY_PHP && ! grep -q "\[SEC\] APSB26-97[123]" patches.json'
+check "upgrade: hotfix without a file for the release stays registered and applied" 'grep -q "APSB26-974" patches.json && grep -q "return 2;" $BUNDLE_PHP && ! run patches:status | grep -q "not applied"'
+popd >/dev/null
+
 # --- upgrade and deploy ------------------------------------------------------------------------
 out=$(run patches:upgrade 2.4.8-p1 "${QPT[@]}"); check "upgrade: fix contained in the release dropped, rest kept" 'grep -q "contained in the installed code now" <<<"$out" && grep -q "Upgraded to 2.4.8-p1" <<<"$out" && grep -q aria lib/web/mage/menu.js'
 rm -rf vendor && out=$(composer install -n --no-dev 2>&1); check "deploy: fresh install --no-dev applies the lock" 'grep -q aria vendor/magento/magento2-base/lib/web/mage/menu.js && [ -f vendor/magento/module-catalog/Model/Helper.php ]'

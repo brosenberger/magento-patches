@@ -67,10 +67,15 @@ final class Planner
     ) {
     }
 
-    /** @param Source[] $sources */
-    public function plan(array $sources, ?Plan $plan = null): Plan
+    /**
+     * @param Source[] $sources
+     * @param bool $newRelease the sources were registered for the previous release: look for those
+     *                         the installed one contains before validating the rest
+     */
+    public function plan(array $sources, ?Plan $plan = null, bool $newRelease = false): Plan
     {
         $plan ??= new Plan();
+        $contained = $newRelease ? $this->contained($sources) : [];
         $dirty = [];
         foreach ($sources as $source) {
             if ($source->chunks === []) {
@@ -80,6 +85,7 @@ final class Planner
 
             /** @var array<string, array{path: string, chunks: Chunk[]}> $groups */
             $groups = [];
+            $released = [];
             foreach ($source->chunks as $chunk) {
                 [$location, $relChunk] = $this->locate($source, $chunk);
                 $where = sprintf('%s: %s', $source->name(), $chunk->target());
@@ -102,6 +108,9 @@ final class Planner
                 }
                 $groups[$location->package]['path'] = (string) $location->installPath;
                 $groups[$location->package]['chunks'][] = $relChunk;
+                if (isset($contained[spl_object_id($chunk)])) {
+                    $released[spl_object_id($relChunk)] = true;
+                }
             }
 
             foreach ($groups as $package => $group) {
@@ -127,7 +136,7 @@ final class Planner
                 $applied = [];
                 $files = [];
                 foreach ($group['chunks'] as $chunk) {
-                    $verdict = $this->validator->check($chunk, $stage);
+                    $verdict = isset($released[spl_object_id($chunk)]) ? Verdict::alreadyApplied() : $this->validator->check($chunk, $stage);
                     $where = sprintf('%s → %s:%s', $source->name(), $package, $chunk->target());
                     switch ($verdict->fit) {
                         case Verdict::APPLY:
@@ -170,6 +179,48 @@ final class Planner
     }
 
     /**
+     * Chunks whose change the installed release contains. Monthly bulletins change the same lines
+     * again and again, so the change of an older one only shows once the newer ones are taken out:
+     * revert what can be reverted on a scratch copy until nothing more comes off. The order of the
+     * sources does not matter (patches.json is grouped by package, so it is not the order applied).
+     *
+     * @param Source[] $sources
+     * @return array<int, true> by spl_object_id of the source's chunk
+     */
+    private function contained(array $sources): array
+    {
+        $open = $stages = $contained = [];
+        foreach ($sources as $source) {
+            foreach ($source->chunks as $chunk) {
+                [$location, $relChunk] = $this->locate($source, $chunk);
+                if ($relChunk === null || $relChunk->binary || $relChunk->copy) {
+                    continue;
+                }
+                $package = (string) $location->package;
+                $stages[$package] ??= new Stage(
+                    $package,
+                    (string) $location->installPath,
+                    $this->stageRoot . '/release-' . $this->slug($package),
+                    $this->process
+                );
+                $open[spl_object_id($chunk)] = [$relChunk, $stages[$package]];
+            }
+        }
+        $open = array_reverse($open, true);
+        do {
+            $before = count($open);
+            foreach ($open as $id => [$chunk, $stage]) {
+                if ($this->validator->revert($chunk, $stage)) {
+                    $contained[$id] = true;
+                    unset($open[$id]);
+                }
+            }
+        } while (count($open) < $before);
+
+        return $contained;
+    }
+
+    /**
      * An "already applied" verdict is only safe to skip when `composer install` will produce that
      * state again: a registered patch (or one planned earlier in this run) touches the file, or the
      * pristine package already contains the change.
@@ -189,7 +240,20 @@ final class Planner
             return true;
         }
 
-        return $this->validator->isApplied($chunk, $this->pristine->stage($package));
+        $pristine = $this->pristine->stage($package);
+        if ($this->validator->isApplied($chunk, $pristine)) {
+            return true;
+        }
+        // Contained, but changed again by a newer patch the release contains too: the file is as released.
+        $installed = $plan->stages[$package];
+        $installed->ensure(...$chunk->paths());
+        foreach ($chunk->paths() as $path) {
+            if ($installed->read($path) !== $pristine->read($path)) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /** @return string[] package-relative files changed by the patches registered for a package */

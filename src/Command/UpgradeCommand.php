@@ -165,7 +165,7 @@ HELP);
                     $sources[] = Source::fromFile(Label::QUALITY, $item['id'], $item['title'], $item['file']);
                 }
             }
-            $plan = $new->planner->plan($sources, $plan);
+            $plan = $new->planner->plan($sources, $plan, true);
             $this->report($plan);
             if ($plan->hasConflicts()) {
                 throw new RuntimeException('Some patches conflict with the new version — resolve them first (see above).');

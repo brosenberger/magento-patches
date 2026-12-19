@@ -112,7 +112,7 @@ final class IsolatedPatchFiles
 
         // 3. Files without any version in the name.
         if ($selected === []) {
-            $selected = array_values(array_filter($files, fn (string $f): bool => !preg_match('/\d+[._-]\d+[._-]\d+/', $this->ownName($f))));
+            $selected = array_values(array_filter($files, fn (string $f): bool => !$this->namesVersion($this->ownName($f))));
         }
 
         // B2B files for the installed B2B version.
@@ -182,10 +182,13 @@ final class IsolatedPatchFiles
         return $pos === false ? $name : substr($name, $pos + 2);
     }
 
-    /** Does a file name carry a version — dotted (2.4.7-p8, 2-4-9) or compact (247-p8, 248p5)? */
+    /**
+     * Does a file name carry a version — dotted (2.4.7-p8, 2-4-9) or compact (247-p8, 248p5, and
+     * VULN-39341_249 for a release without -p; not the number of an id such as VULN-249)?
+     */
     private function namesVersion(string $name): bool
     {
-        return (bool) preg_match('/\d+[._-]\d+[._-]\d+|(?<![0-9])\d{3}[._-]?p\d+/i', $name);
+        return (bool) preg_match('/\d+[._-]\d+[._-]\d+|(?<![0-9])\d{3}[._-]?p\d+|(?<![0-9a-z]|[a-z]-)24\d(?![0-9a-z])/i', $name);
     }
 
     /** Open Source files first (Adobe: "start with the CE file"), then Commerce, then B2B. */

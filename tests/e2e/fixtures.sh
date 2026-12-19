@@ -94,6 +94,8 @@ class Mailer
     }
 }
 EOF
+  # three monthly bulletins change the same line (0 → 1 → 2 → 3); the release ships the last state
+  printf '<?php\nclass Monthly\n{\n    public function step()\n    {\n        return %s;\n    }\n}\n' "$([ "$v" = 101.2.8 ] && echo 0 || echo 3)" > "$P/$d/Model/Monthly.php"
   mkdir -p "$P/$d/view/frontend/web/js"
   cat > "$P/$d/view/frontend/web/js/widget.js" <<'EOF'
 define(['jquery'], function ($) {
@@ -144,6 +146,8 @@ EOF
     <preference for="Magento\Catalog\Api\ProductInterface" type="Magento\Catalog\Model\Product"/>
 </config>
 EOF
+  printf '<?php\nclass MonthlyFlag\n{\n    public bool $fixed = %s;\n}\n' "$([ "$v" = 104.0.8 ] && echo false || echo true)" > "$P/$d/Model/MonthlyFlag.php"
+  printf '<?php\nclass Bundle\n{\n    public function fixed()\n    {\n        return 0;\n    }\n}\n' > "$P/$d/Model/Bundle.php"
 done
 
 # ---------- a library the release raises, and a dev tool that pins it (like magento-coding-standard and graphql-php) ----------
@@ -313,6 +317,29 @@ cp "$P/module-catalog-104.0.8/etc/di.xml" "$W/di.xml"
 php -r 'file_put_contents($argv[2], str_replace("</config>", "    <type name=\"Magento\\Catalog\\Model\\Helper\"/>\n</config>", file_get_contents($argv[1])));' "$W/di.xml" "$W/di.new.xml"
 { newfile vendor/magento/module-catalog/Model/Helper.php "$W/Helper.php"; udiff vendor/magento/module-catalog/etc/di.xml "$W/di.xml" "$W/di.new.xml"; } > "$IN/catalog-helper.patch"
 printf 'diff --git a/vendor/magento/module-catalog/Model/Product.php b/vendor/magento/module-catalog/Model/Product.php\n--- a/vendor/magento/module-catalog/Model/Product.php\n+++ b/vendor/magento/module-catalog/Model/Product.php\n@@ -16,3 +16,3 @@\n     {\n-        return trim($this->name);\n+        return trim((string) $this->name);\n     }\n' > "$IN/handedit.patch"
+
+# ---------- monthly bulletins that build on each other and are all contained in 2.4.8-p1 ----------
+ME=$P/module-email-101.2.8/Model
+for n in 1 2 3; do sed "s/return 0;/return $n;/" "$ME/Monthly.php" > "$W/Monthly.$n.php"; done
+udiff vendor/magento/module-email/Model/Monthly.php "$ME/Monthly.php" "$W/Monthly.1.php" > "$IN/248-2026-08-001-CE.patch"
+# the second one also ships a file for the release itself, so the upgrade selects that one from the download
+mkdir -p "$W/z-sep"
+udiff vendor/magento/module-email/Model/Monthly.php "$W/Monthly.1.php" "$W/Monthly.2.php" > "$W/z-sep/VULN-4002_2.4.8.patch"
+cp "$W/z-sep/VULN-4002_2.4.8.patch" "$W/z-sep/VULN-4002_2.4.8-p1.patch"
+(cd "$W/z-sep" && zip -qX "$IN/monthly-sep.zip" VULN-4002_2.4.8.patch VULN-4002_2.4.8-p1.patch)
+# the last one also changes module-catalog, which comes first in patches.json: ids read from there are not in the order applied
+{
+  udiff vendor/magento/module-email/Model/Monthly.php "$W/Monthly.2.php" "$W/Monthly.3.php"
+  udiff vendor/magento/module-catalog/Model/MonthlyFlag.php "$P/module-catalog-104.0.8/Model/MonthlyFlag.php" "$P/module-catalog-104.0.9/Model/MonthlyFlag.php"
+} > "$IN/248-2026-10-001-CE.patch"
+MC=$P/module-catalog-104.0.8/Model
+# hotfix bundle with compact file names (VULN-39341_249.patch, VULN-39341_248-p5.patch); not in 2.4.8-p1, no file for it
+mkdir -p "$W/z-bundle"
+for n in 247-p10:1 248:2 249:3; do
+  sed "s/return 0;/return ${n#*:};/" "$MC/Bundle.php" > "$W/Bundle.php"
+  udiff vendor/magento/module-catalog/Model/Bundle.php "$MC/Bundle.php" "$W/Bundle.php" > "$W/z-bundle/VULN-4004_${n%:*}.patch"
+done
+(cd "$W/z-bundle" && zip -qX "$IN/VULN-4004-composer-patches.zip" ./*.patch)
 
 # ---------- a fake Adobe: KB articles + patch zips served over HTTP (see run.sh) ----------
 WWW=$WORK/www
